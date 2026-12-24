@@ -1,0 +1,14 @@
+{
+  "name": "concert-seat-booking",
+  "version": "1.0.0",
+  "description": "High-concurrency concert seat booking engine inspired by BookMyShow & District — atomic holds, TTL expiry, idempotent payments, live SSE seat map, and concurrency test suite.",
+  "type": "module",
+  "scripts": {
+    "start": "node --no-warnings src/server.js",
+    "dev": "node --no-warnings --watch src/server.js",
+    "test": "node --no-warnings tests/concurrency.test.js"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  }
+}

@@ -1,0 +1,351 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>StagePass — Concert Seat Booking</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-logo" aria-hidden="true">SP</div>
+        <div>
+          <div class="brand-name">StagePass <span class="brand-tag">LIVE</span></div>
+          <div class="brand-sub">High-Concurrency Ticketing Engine</div>
+        </div>
+      </div>
+
+      <nav class="nav-tabs" role="tablist">
+        <button class="nav-tab active" data-tab="seats" role="tab">Book Seats</button>
+        <button class="nav-tab" data-tab="lab" role="tab">Concurrency Lab</button>
+        <button class="nav-tab" data-tab="tickets" role="tab">My Tickets <span id="ticketCountBadge" class="pill-count hidden">0</span></button>
+        <button class="nav-tab" data-tab="design" role="tab">Design Note</button>
+      </nav>
+
+      <div class="topbar-right">
+        <div class="user-switcher" title="Switch simulated buyer to test multi-user contention in one window">
+          <span class="label-xs">Acting as</span>
+          <select id="userSelect">
+            <option value="fan-arjun">Arjun (Fan A)</option>
+            <option value="fan-meera">Meera (Fan B)</option>
+            <option value="fan-rohan">Rohan (Fan C)</option>
+          </select>
+        </div>
+        <div id="liveBadge" class="live-badge connecting">
+          <span class="dot"></span>
+          <span id="liveBadgeText">Syncing…</span>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- EVENT HERO STRIP -->
+    <section class="hero">
+      <div class="hero-main">
+        <div class="hero-poster" aria-hidden="true">
+          <div class="poster-ring"></div>
+          <div class="poster-text">WORLD<br />TOUR<br /><span>2027</span></div>
+        </div>
+        <div class="hero-meta">
+          <div class="hero-badges">
+            <span class="badge badge-crimson" id="eventBadge">FAST FILLING</span>
+            <span class="badge badge-muted" id="eventCategory">Concert · Pop / Rock</span>
+            <span class="badge badge-muted" id="eventLang">English · 3h 30m</span>
+          </div>
+          <h1 id="eventTitle">Coldplay: Music of the Spheres</h1>
+          <p class="hero-sub" id="eventVenueLine">DY Patil Stadium, Navi Mumbai · Sat, 18 Jan 2027 · 6:00 PM IST</p>
+          <div class="hero-kpis">
+            <div class="kpi"><strong id="kpiAvailable">—</strong><span>Available</span></div>
+            <div class="kpi"><strong id="kpiHeld" class="text-amber">—</strong><span>Held Now</span></div>
+            <div class="kpi"><strong id="kpiBooked" class="text-muted">—</strong><span>Booked</span></div>
+            <div class="kpi"><strong id="kpiIntegrity" class="text-emerald">OK</strong><span>DB Integrity</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="hero-actions">
+        <button id="btnQueuePreview" class="btn btn-ghost btn-sm">Preview Waiting Room</button>
+        <button id="btnResetDemo" class="btn btn-ghost btn-sm">Reset Demo</button>
+      </div>
+    </section>
+
+    <!-- TAB 1: BOOK SEATS -->
+    <section id="tab-seats" class="tab-panel active">
+      <div class="booking-grid">
+        <div class="card map-card">
+          <div class="map-toolbar">
+            <div id="zoneFilters" class="zone-filters"></div>
+            <div class="legend">
+              <span><i class="lg lg-avail"></i>Available</span>
+              <span><i class="lg lg-sel"></i>Selected</span>
+              <span><i class="lg lg-mine"></i>Your Hold</span>
+              <span><i class="lg lg-held"></i>Held</span>
+              <span><i class="lg lg-booked"></i>Sold</span>
+            </div>
+          </div>
+
+          <div class="stage-wrap">
+            <div class="stage-arc"></div>
+            <div class="stage-label">MAIN STAGE · ALL EYES THIS WAY</div>
+          </div>
+
+          <div id="seatMapContainer" class="seat-map">
+            <div class="loading-state">Loading live stadium inventory…</div>
+          </div>
+          <div class="map-footnote">
+            Real-time sync via Server-Sent Events (SSE) · Max 6 seats per hold · Hover any seat for tier, gate &amp; fencing version
+          </div>
+        </div>
+
+        <!-- STICKY CHECKOUT DRAWER -->
+        <aside class="card checkout-card">
+          <div class="checkout-header">
+            <h2>Booking Summary</h2>
+            <span id="checkoutStateBadge" class="status-chip chip-idle">Select Seats</span>
+          </div>
+
+          <!-- Active Hold Timer Banner -->
+          <div id="holdTimerBox" class="hold-timer hidden">
+            <div class="hold-timer-top">
+              <span>Seats locked for you</span>
+              <strong id="holdCountdown">05:00</strong>
+            </div>
+            <div class="progress-track">
+              <div id="holdProgressBar" class="progress-fill"></div>
+            </div>
+            <div class="hold-timer-sub" id="holdIdLabel">Hold ID: —</div>
+          </div>
+
+          <!-- Selected / Held Seats -->
+          <div id="selectedSeatsArea" class="selected-seats-area">
+            <div class="empty-selection">
+              <div class="empty-icon">🎟️</div>
+              <p>Pick up to <strong>6 seats</strong> from the stadium map to lock them atomically.</p>
+            </div>
+          </div>
+
+          <!-- Pricing Breakdown -->
+          <div id="pricingBox" class="pricing-box hidden">
+            <div class="price-row"><span>Ticket Subtotal</span><strong id="priceSubtotal">₹0</strong></div>
+            <div class="price-row"><span>Convenience Fee (8%)</span><span id="priceFee">₹0</span></div>
+            <div class="price-row"><span>GST (18% on fee)</span><span id="priceGst">₹0</span></div>
+            <div class="price-divider"></div>
+            <div class="price-row total"><span>Total Payable</span><strong id="priceTotal">₹0</strong></div>
+          </div>
+
+          <!-- Pre-Hold Controls -->
+          <div id="preHoldControls" class="controls-group">
+            <label class="field-label" for="holdTtlSelect">Hold TTL (auto-expiry window)</label>
+            <select id="holdTtlSelect" class="select-full">
+              <option value="300000">5 minutes (Production default)</option>
+              <option value="60000">60 seconds (Quick test)</option>
+              <option value="15000">15 seconds (Demo auto-expiry)</option>
+            </select>
+            <button id="btnHoldSeats" class="btn btn-primary btn-full" disabled>
+              Hold Selected Seats
+            </button>
+          </div>
+
+          <!-- Active Hold Payment Controls -->
+          <div id="paymentControls" class="controls-group hidden">
+            <label class="field-label" for="paymentMethodSelect">Payment Method</label>
+            <select id="paymentMethodSelect" class="select-full">
+              <option value="UPI">UPI (GPay / PhonePe / Paytm)</option>
+              <option value="CARD">Credit / Debit Card</option>
+              <option value="NETBANKING">NetBanking</option>
+            </select>
+
+            <label class="field-label" for="simulateOutcomeSelect">Gateway Scenario (for testing)</label>
+            <select id="simulateOutcomeSelect" class="select-full">
+              <option value="SUCCESS">Success — Instant Confirmation</option>
+              <option value="DECLINED">Bank Decline — Keep Hold Active</option>
+              <option value="LATE_AFTER_EXPIRY">Late Payment After Expiry — Auto-Refund</option>
+            </select>
+
+            <button id="btnPayNow" class="btn btn-primary btn-full">Pay Now</button>
+            <button id="btnDuplicatePay" class="btn btn-secondary btn-full btn-sm">
+              Test Idempotency (Double-Click Replay)
+            </button>
+            <button id="btnReleaseHold" class="btn btn-ghost btn-full btn-sm">
+              Release Hold Manually
+            </button>
+          </div>
+
+          <div class="trust-box">
+            <strong>Guarantees enforced by DB:</strong>
+            <ul>
+              <li>Atomic compare-and-swap hold (zero partial locks)</li>
+              <li>Hard <code>UNIQUE(event_id, seat_id)</code> prevents double-selling</li>
+              <li>Idempotency keys prevent double-charging on retries</li>
+            </ul>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- TAB 2: CONCURRENCY LAB -->
+    <section id="tab-lab" class="tab-panel">
+      <div class="lab-grid">
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2>Live Concurrency Battle Test</h2>
+              <p class="muted">Fire simultaneous HTTP hold requests at the exact same seat and verify only <strong>1 winner</strong> succeeds.</p>
+            </div>
+          </div>
+          <div class="lab-controls">
+            <div>
+              <label class="field-label" for="raceSeatSelect">Target Available Seat</label>
+              <select id="raceSeatSelect" class="select-full"></select>
+            </div>
+            <div>
+              <label class="field-label" for="raceUsersSelect">Simultaneous Fans</label>
+              <select id="raceUsersSelect" class="select-full">
+                <option value="25">25 concurrent requests</option>
+                <option value="50" selected>50 concurrent requests</option>
+                <option value="100">100 concurrent requests</option>
+              </select>
+            </div>
+          </div>
+          <div class="lab-btn-row">
+            <button id="btnRunRace" class="btn btn-primary">Launch Stampede Test</button>
+            <button id="btnRefreshIntegrity" class="btn btn-ghost">Re-verify DB Invariants</button>
+          </div>
+
+          <div id="raceResultBox" class="race-result hidden"></div>
+
+          <h3 class="section-subtitle">SQL Integrity Audit</h3>
+          <div id="integrityGrid" class="integrity-grid"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2>Live Audit &amp; SSE Event Stream</h2>
+            <span class="badge badge-muted" id="auditCount">0 events</span>
+          </div>
+          <div id="auditFeed" class="audit-feed"></div>
+        </div>
+      </div>
+
+      <div class="card mt-20">
+        <div class="card-head">
+          <h2>Payment &amp; Refund Ledger</h2>
+          <p class="muted">Every payment attempt is tracked with an idempotency key and outcome status.</p>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Payment ID</th>
+                <th>User</th>
+                <th>Method</th>
+                <th>Amount</th>
+                <th>Status</th>
+                <th>Booking</th>
+                <th>Idempotency Key</th>
+                <th>Time</th>
+              </tr>
+            </thead>
+            <tbody id="paymentLedgerBody">
+              <tr><td colspan="8" class="muted center">No payments yet.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: MY TICKETS -->
+    <section id="tab-tickets" class="tab-panel">
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h2>Confirmed M-Tickets</h2>
+            <p class="muted">All confirmed concert passes for this event (filterable by active fan or all).</p>
+          </div>
+          <button id="btnRefreshTickets" class="btn btn-ghost btn-sm">Refresh</button>
+        </div>
+        <div id="ticketsList" class="tickets-grid"></div>
+      </div>
+    </section>
+
+    <!-- TAB 4: DESIGN NOTE -->
+    <section id="tab-design" class="tab-panel">
+      <div class="card design-card">
+        <div class="design-head">
+          <span class="badge badge-crimson">SYSTEM DESIGN NOTE</span>
+          <h2>Scaling to 50,000 Seats &amp; 500,000 Users in the First 10 Minutes</h2>
+          <p class="muted">How big ticketing platforms like BookMyShow &amp; District survive flash-sale stampedes without double-selling or charging users for seats they do not get.</p>
+        </div>
+
+        <ol class="design-bullets">
+          <li>
+            <strong>Virtual Waiting Room &amp; Edge Admission Control</strong>
+            <p>Never let 500,000 fans hit the seat database at T+0. Terminate traffic at a CDN/edge layer and place users in a FIFO virtual waiting room (Cloudflare/Akamai + Redis sorted set), issuing signed short-lived admission tokens at a controlled rate (e.g., 2,000–5,000 active buyers/sec) so the core booking cluster stays comfortably below saturation.</p>
+          </li>
+          <li>
+            <strong>Read/Write Separation &amp; Push-Based Seat Map</strong>
+            <p>Over 95% of traffic is reading the seat map. Cache immutable venue geometry at the CDN and serve live seat status deltas from Redis bitmaps/hashes (50,000 seats = ~6 KB bitmap per show!). Push updates over horizontally scaled SSE/WebSocket gateways fanned out via Redis Pub/Sub or Kafka instead of clients polling Postgres.</p>
+          </li>
+          <li>
+            <strong>Atomic Holds with Single-Seat Serialization &amp; Fencing Tokens</strong>
+            <p>On hold requests, sort seat IDs deterministically to prevent deadlocks and claim them atomically using a Redis Lua script (<code>SET seat:{id} {holdId} NX EX 300</code> — all-or-nothing rollback on any conflict), backed by a Postgres conditional update (<code>WHERE status='AVAILABLE' AND version=?</code>) with a monotonically increasing fencing token so a slow/stale worker can never overwrite a newer reservation.</p>
+          </li>
+          <li>
+            <strong>Dual-Layer Hold Expiry &amp; Reconciliation</strong>
+            <p>Never rely on a single timer. Combine Redis TTL keys (instant eviction), lazy expiry checks on every read/write (<code>expires_at &lt;= NOW()</code>), and a partitioned background sweeper / delayed queue (Kafka/SQS) that batch-releases expired holds in Postgres and emits <code>seats.released</code> events so dropped carts return to inventory within seconds.</p>
+          </li>
+          <li>
+            <strong>Two-Phase Idempotent Payments &amp; Late-Webhook Auto-Refund</strong>
+            <p>Require an <code>Idempotency-Key</code> on every payment call so double-clicks and retries never double-charge. Persist payment intent before calling the gateway, re-verify hold ownership + fencing token + deadline inside a DB transaction backed by a hard <code>UNIQUE(event_id, seat_id)</code> constraint, and if a slow webhook confirms <em>after</em> expiry, immediately log <code>REFUNDED_LATE_PAYMENT</code> and trigger an automatic refund — guaranteeing nobody pays for a seat they do not get.</p>
+          </li>
+          <li>
+            <strong>Partitioning, Backpressure &amp; Continuous Invariant Audits</strong>
+            <p>Shard booking traffic by <code>event_id</code> (and high-demand shows by stadium section/zone) so hot keys stay isolated to a single shard. Run circuit breakers on payment gateways, enforce per-user/device rate limits and bot checks at the edge, and run a continuous reconciliation job checking zero duplicate sold seats, zero charged-without-booking payments, and exact seat-to-ledger parity.</p>
+          </li>
+        </ol>
+
+        <div class="capacity-strip">
+          <div><span>Peak Arrival</span><strong>500,000 fans / 10 min</strong></div>
+          <div><span>Venue Inventory</span><strong>50,000 seats (~6 KB bitmap)</strong></div>
+          <div><span>Hold Window</span><strong>5 min TTL + lazy sweep</strong></div>
+          <div><span>Double-Sell Rate</span><strong>0 (DB unique constraint)</strong></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- WAITING ROOM MODAL (BookMyShow / District style preview) -->
+  <div id="queueModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card queue-card">
+      <div class="queue-pulse"></div>
+      <span class="badge badge-crimson">VIRTUAL WAITING ROOM</span>
+      <h2>You're in the queue for Coldplay</h2>
+      <p class="muted">To keep booking fair and prevent crashes during peak demand, we admit fans in controlled batches.</p>
+      <div class="queue-stats">
+        <div><strong id="queuePosition">1,428</strong><span>Your position</span></div>
+        <div><strong id="queueWait">~12 sec</strong><span>Estimated wait</span></div>
+      </div>
+      <div class="progress-track lg-track">
+        <div id="queueProgressBar" class="progress-fill queue-fill"></div>
+      </div>
+      <p class="queue-hint">Please do not refresh this page. Your admission token is issued automatically.</p>
+      <button id="btnCloseQueue" class="btn btn-ghost btn-sm">Skip Preview &amp; Enter Arena</button>
+    </div>
+  </div>
+
+  <!-- M-TICKET CONFIRMATION MODAL -->
+  <div id="ticketModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card ticket-modal-card">
+      <button id="btnCloseTicketModal" class="modal-close" aria-label="Close">×</button>
+      <div id="ticketModalBody"></div>
+    </div>
+  </div>
+
+  <!-- TOAST CONTAINER -->
+  <div id="toastContainer" class="toast-container"></div>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
